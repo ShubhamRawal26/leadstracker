@@ -14,12 +14,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 
-  <!-- Firebase -->
+  <!-- Firebase (Compat API) -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
   <!-- ═══════════════════════════════════════════════════════
@@ -55,8 +52,6 @@
 
     .btn-primary { background: linear-gradient(135deg, #3b82f6, #8b5cf6); border: 1px solid rgba(139,92,246,0.4); color: #fff; border-radius: 12px; padding: 10px 22px; font-weight: 600; font-size: 14px; cursor: pointer; transition: all 0.3s ease; }
     .btn-primary:hover { box-shadow: 0 0 25px rgba(99,102,241,0.5); transform: translateY(-2px); }
-    .btn-ghost { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: #94a3b8; border-radius: 10px; padding: 8px 16px; font-size: 13px; cursor: pointer; transition: all 0.25s; }
-    .btn-ghost:hover { background: rgba(99,102,241,0.1); border-color: rgba(99,102,241,0.4); color: #c4b5fd; }
     .btn-danger { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #fca5a5; border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
 
     .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.3px; border: 1px solid; }
@@ -116,7 +111,7 @@
         </div>
         <div>
           <div style="font-size:15px;font-weight:800;" class="grad-text">NexGen Digital</div>
-          <div style="font-size:10px;color:#475569;">Simple CRM</div>
+          <div style="font-size:10px;color:#475569;">Lead Tracker CRM</div>
         </div>
       </div>
     </div>
@@ -125,7 +120,6 @@
       <p style="font-size:10px;color:#374151;font-weight:600;padding:4px 8px;margin-bottom:4px;">MAIN</p>
       <div class="nav-item active" onclick="navigateTo('dashboard')"><i data-lucide="layout-dashboard"></i> Dashboard</div>
       <div class="nav-item" onclick="navigateTo('leads')"><i data-lucide="users"></i> All Leads</div>
-      <div class="nav-item" onclick="navigateTo('settings')"><i data-lucide="settings"></i> Settings</div>
     </div>
   </nav>
 
@@ -195,23 +189,6 @@
         </div>
       </div>
 
-      <!-- SETTINGS PAGE (Firebase Config) -->
-      <div id="page-settings" class="page">
-        <div class="glass-card" style="padding:28px;max-width:600px;">
-          <h2 style="font-size:18px;font-weight:700;margin-bottom:6px;">Firebase Database Settings</h2>
-          <p style="font-size:12px;color:#64748b;margin-bottom:20px;">Connect your real-time database.</p>
-          
-          <div style="display:flex;flex-direction:column;gap:12px;">
-            <input type="text" class="input-field" placeholder="API Key" id="fb-api-key" />
-            <input type="text" class="input-field" placeholder="Project ID" id="fb-project-id" />
-            <button class="btn-primary" onclick="showToast('Firebase config saved! Refresh to connect.', 'success')">Save Connection Details</button>
-          </div>
-          <div style="margin-top:16px;padding:12px;background:rgba(34,197,94,0.1);color:#86efac;font-size:12px;border-radius:8px;">
-            Note: Currently running on LocalStorage for demo. Add valid keys above to activate Firebase.
-          </div>
-        </div>
-      </div>
-
     </div>
   </main>
 </div>
@@ -247,13 +224,39 @@
 
 <script>
 /* ═══════════════════════════════════════
-   STATE & DATA LOGIC (Ready for Firebase)
+   FIREBASE CONFIGURATION & INIT
 ═══════════════════════════════════════ */
-let leads = JSON.parse(localStorage.getItem('nexgen_leads') || '[]');
+const firebaseConfig = {
+  apiKey: "AIzaSyAtCMcnNW6xgsn-ekenfd-s7HS1exYwqLg",
+  authDomain: "studio-1016907873-368d4.firebaseapp.com",
+  databaseURL: "https://studio-1016907873-368d4-default-rtdb.firebaseio.com",
+  projectId: "studio-1016907873-368d4",
+  storageBucket: "studio-1016907873-368d4.firebasestorage.app",
+  messagingSenderId: "738700106327",
+  appId: "1:738700106327:web:206fe185be3704496fe112"
+};
+
+// Initialize Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+/* ═══════════════════════════════════════
+   STATE & DATA LOGIC
+═══════════════════════════════════════ */
+let leads = [];
 let editingId = null;
 
-function saveToDB() { localStorage.setItem('nexgen_leads', JSON.stringify(leads)); }
-function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,5); }
+// Real-time listener for Firestore
+db.collection("leads").orderBy("date", "desc").onSnapshot((snapshot) => {
+    leads = [];
+    snapshot.forEach((doc) => {
+        leads.push({ id: doc.id, ...doc.data() });
+    });
+    renderAll();
+}, (error) => {
+    console.error("Error fetching leads: ", error);
+    showToast("Error connecting to database", "error");
+});
 
 /* ═══════════════════════════════════════
    UI & NAVIGATION
@@ -265,10 +268,8 @@ function navigateTo(page) {
   document.getElementById(`page-${page}`).classList.add('active');
   document.querySelector(`[onclick="navigateTo('${page}')"]`).classList.add('active');
   
-  const titles = { dashboard: 'Dashboard', leads: 'All Leads', settings: 'Settings' };
+  const titles = { dashboard: 'Dashboard', leads: 'All Leads' };
   document.getElementById('page-title').textContent = titles[page];
-  
-  if(page === 'leads' || page === 'dashboard') renderAll();
 }
 
 function showToast(msg, type='info') {
@@ -281,7 +282,7 @@ function showToast(msg, type='info') {
 }
 
 /* ═══════════════════════════════════════
-   CRUD OPERATIONS (Create, Read, Update, Delete)
+   CRUD OPERATIONS (Firestore)
 ═══════════════════════════════════════ */
 function openAddLeadModal() {
   editingId = null;
@@ -317,26 +318,25 @@ function saveLead() {
 
   if(!name || !phone) { showToast('Name and Phone are required!', 'error'); return; }
 
-  if(editingId) {
-    const idx = leads.findIndex(l => l.id === editingId);
-    leads[idx] = { ...leads[idx], name, phone, status, notes };
-    showToast('Lead Updated Successfully');
-  } else {
-    leads.unshift({ id: uid(), name, phone, status, notes, date: new Date().toISOString() });
-    showToast('New Lead Added');
-  }
+  const leadData = { name, phone, status, notes, date: new Date().toISOString() };
 
-  saveToDB();
-  closeModal();
-  renderAll();
+  if(editingId) {
+    db.collection("leads").doc(editingId).update({ name, phone, status, notes })
+      .then(() => { showToast('Lead Updated Successfully'); closeModal(); })
+      .catch((error) => { console.error("Error updating: ", error); showToast("Error updating lead", "error"); });
+  } else {
+    db.collection("leads").add(leadData)
+      .then(() => { showToast('New Lead Added'); closeModal(); })
+      .catch((error) => { console.error("Error adding: ", error); showToast("Error adding lead", "error"); });
+  }
 }
 
 function deleteLead(id) {
   if(!confirm('Are you sure you want to delete this lead?')) return;
-  leads = leads.filter(l => l.id !== id);
-  saveToDB();
-  renderAll();
-  showToast('Lead Deleted');
+  
+  db.collection("leads").doc(id).delete()
+    .then(() => showToast('Lead Deleted'))
+    .catch((error) => { console.error("Error deleting: ", error); showToast("Error deleting lead", "error"); });
 }
 
 /* ═══════════════════════════════════════
@@ -396,7 +396,6 @@ function renderAll() {
 // Initial Render
 document.addEventListener('DOMContentLoaded', () => {
   lucide.createIcons();
-  renderAll();
 });
 </script>
 </body>
